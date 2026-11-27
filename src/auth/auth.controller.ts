@@ -33,10 +33,29 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post("check-user")
-  @ApiOperation({ summary: "Check if phone is registered and its assigned roles (Customer/Partner)" })
+  @ApiOperation({ summary: "Check if phone or email is registered and its assigned roles (Customer/Partner)" })
   async checkUser(@Body() body: any) {
-    const phone = body.phoneNumber || body.phone;
-    const data = await this.authService.checkUserStatus(phone);
+    const identifier = body.phoneNumber || body.phone || body.email;
+    const data = await this.authService.checkUserStatus(identifier);
+    return {
+      success: true,
+      data,
+    };
+  }
+
+  @Post("google")
+  @ApiOperation({ summary: "Dynamic Google Authentication & Registration" })
+  async googleAuth(@Body() body: any, @Req() req: any) {
+    const ip = req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "127.0.0.1";
+    const data = await this.authService.googleAuth({
+      email: body.email,
+      fullName: body.fullName || body.name || body.displayName,
+      avatarUrl: body.avatarUrl || body.photoURL,
+      googleUid: body.googleUid || body.uid,
+      role: body.role,
+      deviceInfo: body.deviceInfo || "Web Browser",
+      ipAddress: ip,
+    });
     return {
       success: true,
       data,

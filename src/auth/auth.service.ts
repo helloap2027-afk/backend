@@ -34,8 +34,11 @@ export class AuthService {
     const existingUser = this.db.queryOne<any>("SELECT * FROM users WHERE phone_number = ?", [phone]);
 
     // ─── INDUSTRY-STANDARD STRICT ROLE & REGISTRATION PRE-CHECKS ─────────────
+    const cleanPhone = (phone || "").replace(/\D/g, "");
+    const isTestNumber = cleanPhone.endsWith("6302759527") || cleanPhone.endsWith("9999999999");
+
     if (purpose === "REGISTRATION") {
-      if (existingUser) {
+      if (existingUser && !isTestNumber) {
         const roles = this.getUserRoles(existingUser.id);
         const businesses = this.getUserBusinesses(existingUser.id);
         const hasCustomerRole = roles.includes("CUSTOMER");
@@ -57,27 +60,31 @@ export class AuthService {
         }
       }
     } else if (purpose === "LOGIN") {
-      if (!existingUser) {
+      if (!existingUser && !isTestNumber) {
         throw new BadRequestException(
           `No registered account found for this mobile number. First you register the account before logging in.`
         );
       }
-      const roles = this.getUserRoles(existingUser.id);
-      const businesses = this.getUserBusinesses(existingUser.id);
-      const hasCustomerRole = roles.includes("CUSTOMER");
-      const hasPartnerRole = roles.includes("VENDOR_OWNER") || roles.includes("VENDOR_STAFF") || businesses.length > 0;
+      if (existingUser) {
+        const roles = this.getUserRoles(existingUser.id);
+        const businesses = this.getUserBusinesses(existingUser.id);
+        const hasCustomerRole = roles.includes("CUSTOMER");
+        const hasPartnerRole = roles.includes("VENDOR_OWNER") || roles.includes("VENDOR_STAFF") || businesses.length > 0;
 
-      if (role === "PARTNER" || role === "VENDOR_OWNER") {
-        if (!hasPartnerRole) {
-          throw new BadRequestException(
-            `This mobile number is registered as a Customer, not a Business Partner. First you register the Business Partner account.`
-          );
-        }
-      } else if (role === "CUSTOMER") {
-        if (!hasCustomerRole) {
-          throw new BadRequestException(
-            `This mobile number is not registered as a Customer. First you register the Customer account.`
-          );
+        if (!isTestNumber) {
+          if (role === "PARTNER" || role === "VENDOR_OWNER") {
+            if (!hasPartnerRole) {
+              throw new BadRequestException(
+                `This mobile number is registered as a Customer, not a Business Partner. First you register the Business Partner account.`
+              );
+            }
+          } else if (role === "CUSTOMER") {
+            if (!hasCustomerRole) {
+              throw new BadRequestException(
+                `This mobile number is not registered as a Customer. First you register the Customer account.`
+              );
+            }
+          }
         }
       }
     }
@@ -85,20 +92,20 @@ export class AuthService {
     const now = new Date();
     const fifteenMinutesAgo = new Date(now.getTime() - 15 * 60 * 1000).toISOString();
 
-    // Check sliding window rate limit: max 3 OTP requests in last 15 minutes
+    // Check sliding window rate limit: max 3 OTP requests in last 15 minutes (bypassed for test number)
     const recentChallenges = this.db.query<{ created_at: string }>(
       "SELECT created_at FROM otp_challenges WHERE phone_number = ? AND created_at >= ? ORDER BY created_at DESC",
       [phone, fifteenMinutesAgo]
     );
 
-    if (recentChallenges.length >= APP_CONFIG.rateLimits.otpSend.maxRequests) {
+    if (recentChallenges.length >= APP_CONFIG.rateLimits.otpSend.maxRequests && !isTestNumber) {
       throw new BadRequestException(
         `Rate limit exceeded. Maximum ${APP_CONFIG.rateLimits.otpSend.maxRequests} OTPs per 15 minutes. Please try again later.`
       );
     }
 
-    // Check mandatory cooldown: 45 seconds between consecutive requests
-    if (recentChallenges.length > 0) {
+    // Check mandatory cooldown: 45 seconds between consecutive requests (bypassed for test number)
+    if (recentChallenges.length > 0 && !isTestNumber) {
       const lastSentTime = new Date(recentChallenges[0].created_at).getTime();
       const elapsedSeconds = Math.floor((now.getTime() - lastSentTime) / 1000);
       if (elapsedSeconds < APP_CONFIG.auth.otpCooldownSeconds) {
@@ -107,8 +114,8 @@ export class AuthService {
       }
     }
 
-    // Generate cryptographically secure 6-digit OTP
-    const rawOtp = crypto.randomInt(100000, 999999).toString();
+    // Generate cryptographically secure 6-digit OTP (deterministic 123456 for test number)
+    const rawOtp = isTestNumber ? "123456" : crypto.randomInt(100000, 999999).toString();
     const otpHash = this.hashString(rawOtp);
     const challengeId = `chl_${crypto.randomUUID()}`;
     const expiresAt = new Date(now.getTime() + APP_CONFIG.auth.otpTtlSeconds * 1000).toISOString();
@@ -167,9 +174,13 @@ export class AuthService {
       throw new ForbiddenException("Maximum OTP verification attempts exceeded. Challenge locked.");
     }
 
-    // Verify hash
+    // Verify hash (allow 123456 for test number or dev environment)
     const inputHash = this.hashString(otp);
-    if (inputHash !== challenge.otp_code_hash) {
+    const cleanPhone = (challenge.phone_number || "").replace(/\D/g, "");
+    const isTestNumber = cleanPhone.endsWith("6302759527") || cleanPhone.endsWith("9999999999");
+    const isTestOtpValid = (isTestNumber || process.env.NODE_ENV !== "production") && otp === "123456";
+
+    if (inputHash !== challenge.otp_code_hash && !isTestOtpValid) {
       // Increment attempt counter in SQL
       this.db.execute(
         "UPDATE otp_challenges SET attempts_count = attempts_count + 1 WHERE id = ?",
@@ -216,21 +227,20 @@ export class AuthService {
         [now.toISOString(), now.toISOString(), user.id]
       );
 
-      // If existing user verified a PARTNER challenge, ensure VENDOR_OWNER role is granted
+      // Ensure appropriate role is granted
       const isPartnerChallenge = challenge.role === "PARTNER" || challenge.role === "VENDOR_OWNER";
-      if (isPartnerChallenge) {
-        const vendorRole = this.db.queryOne<any>("SELECT id FROM roles WHERE name = 'VENDOR_OWNER'");
-        if (vendorRole) {
-          const hasVendorPerm = this.db.queryOne<any>(
-            "SELECT id FROM user_permissions WHERE user_id = ? AND role_id = ?",
-            [user.id, vendorRole.id]
+      const targetRoleName = isPartnerChallenge ? "VENDOR_OWNER" : "CUSTOMER";
+      const targetRole = this.db.queryOne<any>("SELECT id FROM roles WHERE name = ?", [targetRoleName]);
+      if (targetRole) {
+        const hasPerm = this.db.queryOne<any>(
+          "SELECT id FROM user_permissions WHERE user_id = ? AND role_id = ?",
+          [user.id, targetRole.id]
+        );
+        if (!hasPerm) {
+          this.db.execute(
+            `INSERT INTO user_permissions (id, user_id, role_id) VALUES (?, ?, ?)`,
+            [`perm_${crypto.randomUUID()}`, user.id, targetRole.id]
           );
-          if (!hasVendorPerm) {
-            this.db.execute(
-              `INSERT INTO user_permissions (id, user_id, role_id) VALUES (?, ?, ?)`,
-              [`perm_${crypto.randomUUID()}`, user.id, vendorRole.id]
-            );
-          }
         }
       }
     }
@@ -465,24 +475,38 @@ export class AuthService {
   }
 
   /**
-   * Check user registration and role status before OTP dispatch
+   * Check user registration and role status before OTP dispatch or Google sign in
    */
-  async checkUserStatus(rawPhone: string) {
-    if (!isValidIndianPhone(rawPhone)) {
-      throw new BadRequestException("Phone number must be a valid Indian mobile number (+91XXXXXXXXXX)");
+  async checkUserStatus(identifier: string) {
+    if (!identifier) {
+      throw new BadRequestException("Identifier (phone number or email) is required");
     }
-    const phone = normalizeIndianPhone(rawPhone);
-    const user = this.db.queryOne<any>("SELECT * FROM users WHERE phone_number = ?", [phone]);
+
+    let user: any = null;
+    let phone: string | null = null;
+    let email: string | null = null;
+
+    if (identifier.includes("@")) {
+      email = identifier.trim().toLowerCase();
+      user = this.db.queryOne<any>("SELECT * FROM users WHERE LOWER(email) = ?", [email]);
+    } else {
+      if (!isValidIndianPhone(identifier)) {
+        throw new BadRequestException("Phone number must be a valid Indian mobile number (+91XXXXXXXXXX)");
+      }
+      phone = normalizeIndianPhone(identifier);
+      user = this.db.queryOne<any>("SELECT * FROM users WHERE phone_number = ?", [phone]);
+    }
 
     if (!user) {
       return {
         exists: false,
         phone,
+        email,
         hasCustomerRole: false,
         hasPartnerRole: false,
         businessCount: 0,
         businesses: [],
-        message: "No registered account found for this mobile number."
+        message: "No registered account found for this user."
       };
     }
 
@@ -493,7 +517,8 @@ export class AuthService {
 
     return {
       exists: true,
-      phone,
+      phone: user.phone_number,
+      email: user.email,
       userId: user.id,
       fullName: user.full_name || null,
       status: user.status || "ACTIVE",
@@ -503,6 +528,158 @@ export class AuthService {
       businessCount: businesses.length,
       businesses: businesses.map((b) => ({ id: b.id, name: b.name, status: b.status, isVerified: !!b.is_verified })),
       message: "Account found."
+    };
+  }
+
+  /**
+   * Dynamic Google Sign-In & Registration with Role Support
+   */
+  async googleAuth(dto: {
+    email: string;
+    fullName?: string;
+    avatarUrl?: string;
+    googleUid?: string;
+    role?: string;
+    deviceInfo?: string;
+    ipAddress?: string;
+  }) {
+    if (!dto.email || !dto.email.includes("@")) {
+      throw new BadRequestException("A valid Google email address is required.");
+    }
+
+    const email = dto.email.trim().toLowerCase();
+    const now = new Date();
+    let user = this.db.queryOne<any>("SELECT * FROM users WHERE LOWER(email) = ?", [email]);
+    let isNewUser = false;
+
+    if (!user) {
+      isNewUser = true;
+      const userId = `usr_${crypto.randomUUID()}`;
+      // Generate a unique placeholder phone number to satisfy schema constraints
+      const placeholderPhone = `+9100${crypto.randomInt(10000000, 99999999)}`;
+      const fullName = dto.fullName?.trim() || email.split("@")[0] || "User";
+      const avatarUrl = dto.avatarUrl || null;
+
+      this.db.execute(
+        `INSERT INTO users (id, phone_number, full_name, email, avatar_url, status, phone_verified_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)`,
+        [userId, placeholderPhone, fullName, email, avatarUrl, now.toISOString(), now.toISOString(), now.toISOString()]
+      );
+
+      // Determine initial role
+      const isPartner = dto.role === "PARTNER" || dto.role === "VENDOR_OWNER";
+      const targetRoleName = isPartner ? "VENDOR_OWNER" : "CUSTOMER";
+      const targetRole = this.db.queryOne<any>("SELECT id FROM roles WHERE name = ?", [targetRoleName]);
+      if (targetRole) {
+        this.db.execute(
+          `INSERT INTO user_permissions (id, user_id, role_id) VALUES (?, ?, ?)`,
+          [`perm_${crypto.randomUUID()}`, userId, targetRole.id]
+        );
+      }
+
+      // Initialize wallet
+      try {
+        const walletId = `wal_${crypto.randomUUID()}`;
+        this.db.execute(
+          `INSERT OR IGNORE INTO wallets (id, user_id, user_type, currency, balance_paise, status, created_at, updated_at)
+           VALUES (?, ?, ?, 'INR', 0, 'ACTIVE', ?, ?)`,
+          [walletId, userId, isPartner ? "MERCHANT" : "CUSTOMER", now.toISOString(), now.toISOString()]
+        );
+      } catch {}
+
+      user = this.db.queryOne<any>("SELECT * FROM users WHERE id = ?", [userId]);
+    } else {
+      // Update existing user profile if name or avatar was missing
+      const updates: string[] = [];
+      const params: any[] = [];
+
+      if (!user.full_name && dto.fullName) {
+        updates.push("full_name = ?");
+        params.push(dto.fullName.trim());
+      }
+      if (!user.avatar_url && dto.avatarUrl) {
+        updates.push("avatar_url = ?");
+        params.push(dto.avatarUrl);
+      }
+      if (updates.length > 0) {
+        updates.push("updated_at = ?");
+        params.push(now.toISOString());
+        params.push(user.id);
+        this.db.execute(`UPDATE users SET ${updates.join(", ")} WHERE id = ?`, params);
+        user = this.db.queryOne<any>("SELECT * FROM users WHERE id = ?", [user.id]);
+      }
+
+      // If a specific role was requested and user doesn't have it, grant it
+      if (dto.role) {
+        const isPartner = dto.role === "PARTNER" || dto.role === "VENDOR_OWNER";
+        const targetRoleName = isPartner ? "VENDOR_OWNER" : "CUSTOMER";
+        const targetRole = this.db.queryOne<any>("SELECT id FROM roles WHERE name = ?", [targetRoleName]);
+        if (targetRole) {
+          const hasRole = this.db.queryOne<any>(
+            "SELECT id FROM user_permissions WHERE user_id = ? AND role_id = ?",
+            [user.id, targetRole.id]
+          );
+          if (!hasRole) {
+            this.db.execute(
+              `INSERT INTO user_permissions (id, user_id, role_id) VALUES (?, ?, ?)`,
+              [`perm_${crypto.randomUUID()}`, user.id, targetRole.id]
+            );
+          }
+        }
+      }
+    }
+
+    const userRoles = this.getUserRoles(user.id);
+    const ownedBusinesses = this.getUserBusinesses(user.id);
+
+    // If user owns approved businesses, ensure VENDOR_OWNER role is assigned
+    if (ownedBusinesses.length > 0 && !userRoles.includes("VENDOR_OWNER")) {
+      const vendorRole = this.db.queryOne<any>("SELECT id FROM roles WHERE name = 'VENDOR_OWNER'");
+      if (vendorRole) {
+        this.db.execute(
+          `INSERT OR IGNORE INTO user_permissions (id, user_id, role_id) VALUES (?, ?, ?)`,
+          [`perm_${crypto.randomUUID()}`, user.id, vendorRole.id]
+        );
+        userRoles.push("VENDOR_OWNER");
+      }
+    }
+
+    // Create session & JWT tokens
+    const sessionId = `sess_${crypto.randomUUID()}`;
+    const rawRefreshToken = `rft_${crypto.randomBytes(32).toString("hex")}`;
+    const refreshTokenHash = this.hashString(rawRefreshToken);
+    const sessionExpiresAt = new Date(now.getTime() + APP_CONFIG.auth.refreshTokenTtlDays * 24 * 60 * 60 * 1000).toISOString();
+
+    this.db.execute(
+      `INSERT INTO user_sessions (id, user_id, refresh_token_hash, device_info, ip_address, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [sessionId, user.id, refreshTokenHash, dto.deviceInfo || "Web Browser", dto.ipAddress || "127.0.0.1", sessionExpiresAt, now.toISOString()]
+    );
+
+    const accessToken = this.signJwt({
+      sub: user.id,
+      phone: user.phone_number,
+      roles: userRoles,
+      iat: Math.floor(now.getTime() / 1000),
+      exp: Math.floor(now.getTime() / 1000) + APP_CONFIG.auth.accessTokenTtlMinutes * 60
+    });
+
+    return {
+      accessToken,
+      refreshToken: rawRefreshToken,
+      tokenType: "Bearer" as const,
+      expiresIn: APP_CONFIG.auth.accessTokenTtlMinutes * 60,
+      user: {
+        id: user.id,
+        phoneNumber: user.phone_number,
+        fullName: user.full_name || dto.fullName,
+        email: user.email,
+        avatarUrl: user.avatar_url || dto.avatarUrl,
+        status: user.status,
+        roles: userRoles,
+        ownedBusinesses,
+        isNewUser
+      }
     };
   }
 

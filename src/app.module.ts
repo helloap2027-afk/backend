@@ -12,6 +12,7 @@ import { CmsModule } from "./cms/cms.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { WalletModule } from "./wallet/wallet.module";
 import { PlansModule } from "./plans/plans.module";
+import { PaymentsModule } from "./payments/payments.module";
 import { HelpCenterModule } from "./help-center/help-center.module";
 import { HealthController } from "./health/health.controller";
 
@@ -30,6 +31,7 @@ import { HealthController } from "./health/health.controller";
     NotificationsModule,
     WalletModule,
     PlansModule,
+    PaymentsModule,
     HelpCenterModule,
   ],
   controllers: [HealthController],

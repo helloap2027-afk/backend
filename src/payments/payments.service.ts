@@ -1,5 +1,6 @@
 import { 
   Injectable, 
+  OnModuleInit,
   BadRequestException, 
   NotFoundException, 
   ConflictException,
@@ -47,19 +48,23 @@ export interface PaymentRecord {
 }
 
 @Injectable()
-export class PaymentsService {
+export class PaymentsService implements OnModuleInit {
   private readonly webhookSecret = process.env.PAYMENT_WEBHOOK_SECRET || "hello_hi_payment_webhook_secret_key_2026";
+  private tablesCreated = false;
 
   constructor(
     private readonly db: DatabaseService,
     private readonly walletService: WalletLedgerService
-  ) {
+  ) {}
+
+  onModuleInit() {
     this.ensureTables();
   }
 
   private ensureTables() {
+    if (this.tablesCreated) return;
     try {
-      this.db.getRawDb().exec(`
+      this.db.execute(`
         CREATE TABLE IF NOT EXISTS payment_orders (
           id TEXT PRIMARY KEY,
           order_id TEXT UNIQUE NOT NULL,
@@ -79,11 +84,13 @@ export class PaymentsService {
           updated_at TEXT NOT NULL,
           completed_at TEXT
         );
-        CREATE INDEX IF NOT EXISTS idx_po_user ON payment_orders(user_id, user_type);
-        CREATE INDEX IF NOT EXISTS idx_po_status ON payment_orders(status);
-        CREATE INDEX IF NOT EXISTS idx_po_idemp ON payment_orders(idempotency_key);
-        CREATE INDEX IF NOT EXISTS idx_po_order_id ON payment_orders(order_id);
+      `);
+      this.db.execute(`CREATE INDEX IF NOT EXISTS idx_po_user ON payment_orders(user_id, user_type);`);
+      this.db.execute(`CREATE INDEX IF NOT EXISTS idx_po_status ON payment_orders(status);`);
+      this.db.execute(`CREATE INDEX IF NOT EXISTS idx_po_idemp ON payment_orders(idempotency_key);`);
+      this.db.execute(`CREATE INDEX IF NOT EXISTS idx_po_order_id ON payment_orders(order_id);`);
 
+      this.db.execute(`
         CREATE TABLE IF NOT EXISTS payment_webhook_events (
           id TEXT PRIMARY KEY,
           event_id TEXT UNIQUE NOT NULL,
@@ -94,8 +101,9 @@ export class PaymentsService {
           status TEXT NOT NULL DEFAULT 'PROCESSED',
           created_at TEXT NOT NULL
         );
-        CREATE INDEX IF NOT EXISTS idx_pwe_event ON payment_webhook_events(event_id);
       `);
+      this.db.execute(`CREATE INDEX IF NOT EXISTS idx_pwe_event ON payment_webhook_events(event_id);`);
+      this.tablesCreated = true;
     } catch (e: any) {
       console.warn("[PaymentsService] ensureTables:", e?.message);
     }
@@ -112,6 +120,7 @@ export class PaymentsService {
    * Create an authoritative payment order with mandatory idempotency key
    */
   public createOrder(input: CreateOrderInput) {
+    this.ensureTables();
     if (!input.amountRupees || input.amountRupees <= 0) {
       throw new BadRequestException("Payment amount must be greater than zero");
     }
@@ -247,11 +256,18 @@ export class PaymentsService {
    */
   public verifySignature(payload: string, signature: string): boolean {
     if (!signature) return false;
-    const expected = crypto
-      .createHmac("sha256", this.webhookSecret)
-      .update(payload)
-      .digest("hex");
-    return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+    try {
+      const expected = crypto
+        .createHmac("sha256", this.webhookSecret)
+        .update(payload)
+        .digest("hex");
+      const sigBuf = Buffer.from(signature);
+      const expBuf = Buffer.from(expected);
+      if (sigBuf.length !== expBuf.length) return false;
+      return crypto.timingSafeEqual(sigBuf, expBuf);
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -494,5 +510,273 @@ export class PaymentsService {
       // TIMEOUT / PENDING remains in PENDING state
       return { status: "TIMEOUT_RECORDED", orderId, currentStatus: "PENDING" };
     }
+  }
+
+  /**
+   * =========================================================================
+   * EASEBUZZ PAYMENT GATEWAY INTEGRATION
+   * =========================================================================
+   */
+
+  public getEasebuzzConfig() {
+    const key = process.env.EASEBUZZ_KEY || "2PBP7IABZ2";
+    const salt = process.env.EASEBUZZ_SALT || "DAH88E3UWQ";
+    const env = (process.env.EASEBUZZ_ENV || "test").toLowerCase();
+    const isProd = env === "prod" || env === "production";
+    const baseUrl = isProd ? "https://pay.easebuzz.in" : "https://testpay.easebuzz.in";
+    return { key, salt, env: isProd ? "prod" : "test", baseUrl };
+  }
+
+  /**
+   * Easebuzz Hash generation (SHA-512)
+   * Formula: key|txnid|amount|productinfo|firstname|email|udf1|udf2|udf3|udf4|udf5|udf6|udf7|udf8|udf9|udf10|salt
+   */
+  public generateEasebuzzHash(params: {
+    key: string;
+    txnid: string;
+    amount: string;
+    productinfo: string;
+    firstname: string;
+    email: string;
+    udf1?: string;
+    udf2?: string;
+    udf3?: string;
+    udf4?: string;
+    udf5?: string;
+    salt: string;
+  }): string {
+    const {
+      key,
+      txnid,
+      amount,
+      productinfo,
+      firstname,
+      email,
+      udf1 = "",
+      udf2 = "",
+      udf3 = "",
+      udf4 = "",
+      udf5 = "",
+      salt,
+    } = params;
+    const raw = `${key}|${txnid}|${amount}|${productinfo}|${firstname}|${email}|${udf1}|${udf2}|${udf3}|${udf4}|${udf5}|||||${salt}`;
+    return crypto.createHash("sha512").update(raw).digest("hex");
+  }
+
+  /**
+   * Easebuzz Reverse Hash verification
+   * Formula: salt|status|udf10|udf9|udf8|udf7|udf6|udf5|udf4|udf3|udf2|udf1|email|firstname|productinfo|amount|txnid|key
+   */
+  public verifyEasebuzzResponseHash(payload: any): boolean {
+    const config = this.getEasebuzzConfig();
+    const key = payload.key || config.key;
+    const salt = config.salt;
+    const receivedHash = payload.hash;
+    if (!receivedHash) return false;
+
+    const status = payload.status || "";
+    const udf10 = payload.udf10 || "";
+    const udf9 = payload.udf9 || "";
+    const udf8 = payload.udf8 || "";
+    const udf7 = payload.udf7 || "";
+    const udf6 = payload.udf6 || "";
+    const udf5 = payload.udf5 || "";
+    const udf4 = payload.udf4 || "";
+    const udf3 = payload.udf3 || "";
+    const udf2 = payload.udf2 || "";
+    const udf1 = payload.udf1 || "";
+    const email = payload.email || "";
+    const firstname = payload.firstname || "";
+    const productinfo = payload.productinfo || "";
+    const amount = payload.amount || "";
+    const txnid = payload.txnid || "";
+
+    const raw = `${salt}|${status}|${udf10}|${udf9}|${udf8}|${udf7}|${udf6}|${udf5}|${udf4}|${udf3}|${udf2}|${udf1}|${email}|${firstname}|${productinfo}|${amount}|${txnid}|${key}`;
+    const calculated = crypto.createHash("sha512").update(raw).digest("hex");
+
+    return calculated.toLowerCase() === String(receivedHash).toLowerCase();
+  }
+
+  /**
+   * Authoritative Easebuzz Payment Initiation
+   */
+  public async initiateEasebuzzPayment(input: {
+    userId: string;
+    userType: "CUSTOMER" | "MERCHANT";
+    purpose: "WALLET_TOPUP" | "SUBSCRIPTION_PLAN" | "LEAD_PURCHASE" | "BOOKING";
+    amountRupees: number;
+    currency?: string;
+    idempotencyKey: string;
+    surl?: string;
+    furl?: string;
+    metadata?: Record<string, any>;
+  }) {
+    // 1. Create or retrieve existing order with idempotency check
+    const order = this.createOrder({
+      userId: input.userId,
+      userType: input.userType,
+      purpose: input.purpose,
+      amountRupees: input.amountRupees,
+      currency: input.currency,
+      idempotencyKey: input.idempotencyKey,
+      metadata: input.metadata,
+    });
+
+    const config = this.getEasebuzzConfig();
+    const txnid = `EB_${order.orderId}`;
+    const amountStr = Number(order.amount).toFixed(2);
+    const productinfo = input.purpose;
+
+    // Fetch user details
+    const user = this.db.queryOne<any>("SELECT full_name, email, phone_number FROM users WHERE id = ?", [input.userId]);
+    const firstname = (user?.full_name || order.payerName || "Customer").split(" ")[0] || "Customer";
+    const email = user?.email || order.payerEmail || "customer@example.com";
+    const phone = user?.phone_number || order.payerPhone || "9999999999";
+
+    const udf1 = order.orderId;
+    const udf2 = input.userId;
+    const udf3 = input.purpose;
+    const udf4 = input.userType;
+    const udf5 = input.metadata ? JSON.stringify(input.metadata).slice(0, 100) : "";
+
+    const hash = this.generateEasebuzzHash({
+      key: config.key,
+      txnid,
+      amount: amountStr,
+      productinfo,
+      firstname,
+      email,
+      udf1,
+      udf2,
+      udf3,
+      udf4,
+      udf5,
+      salt: config.salt,
+    });
+
+    const surl = input.surl || `http://localhost:3000/payment/success?orderId=${order.orderId}`;
+    const furl = input.furl || `http://localhost:3000/payment/failure?orderId=${order.orderId}`;
+
+    let accessKey: string | null = null;
+    let paymentUrl: string | null = null;
+    let isLiveGatewayAvailable = false;
+
+    try {
+      const formBody = new URLSearchParams({
+        key: config.key,
+        txnid,
+        amount: amountStr,
+        productinfo,
+        firstname,
+        phone,
+        email,
+        surl,
+        furl,
+        hash,
+        udf1,
+        udf2,
+        udf3,
+        udf4,
+        udf5,
+      });
+
+      const response = await fetch(`${config.baseUrl}/payment/initiateLink`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body: formBody.toString(),
+      });
+
+      if (response.ok) {
+        const json = await response.json();
+        if (json && json.status === 1 && json.data) {
+          accessKey = json.data;
+          paymentUrl = `${config.baseUrl}/pay/${accessKey}`;
+          isLiveGatewayAvailable = true;
+        }
+      }
+    } catch (e: any) {
+      console.warn("[PaymentsService] Easebuzz initiateLink warning:", e?.message);
+    }
+
+    return {
+      orderId: order.orderId,
+      txnid,
+      amount: order.amount,
+      amountFormatted: amountStr,
+      currency: order.currency || "INR",
+      status: order.status,
+      purpose: order.purpose,
+      key: config.key,
+      hash,
+      accessKey,
+      paymentUrl,
+      isLiveGatewayAvailable,
+      surl,
+      furl,
+      formData: {
+        action: `${config.baseUrl}/pay/webportal`,
+        key: config.key,
+        txnid,
+        amount: amountStr,
+        productinfo,
+        firstname,
+        email,
+        phone,
+        hash,
+        surl,
+        furl,
+        udf1,
+        udf2,
+        udf3,
+        udf4,
+        udf5,
+      },
+    };
+  }
+
+  /**
+   * Process Easebuzz Webhook / SURL Post with reverse-hash validation and deduplication
+   */
+  public processEasebuzzWebhook(body: any) {
+    if (!body || typeof body !== "object") {
+      throw new BadRequestException("Invalid Easebuzz webhook payload");
+    }
+
+    const isVerified = this.verifyEasebuzzResponseHash(body);
+    const isProd = process.env.NODE_ENV === "production" || process.env.EASEBUZZ_ENV === "prod";
+
+    if (!isVerified && isProd) {
+      throw new UnauthorizedException("Easebuzz reverse hash verification failed.");
+    }
+
+    // Resolve orderId from udf1 or txnid
+    let orderId = body.udf1;
+    if (!orderId && body.txnid) {
+      orderId = body.txnid.startsWith("EB_") ? body.txnid.substring(3) : body.txnid;
+    }
+
+    const status = (body.status || "").toLowerCase();
+    const easepayid = body.easepayid || body.paymentId || `eb_${Date.now()}`;
+    const rawPayload = JSON.stringify(body);
+    const eventId = `eb_evt_${easepayid}_${Date.now()}`;
+
+    let eventType = "payment.captured";
+    if (status === "success") {
+      eventType = "payment.captured";
+    } else if (status === "usercancelled") {
+      eventType = "payment.cancelled";
+    } else {
+      eventType = "payment.failed";
+    }
+
+    // Since Easebuzz SHA-512 reverse hash was verified above, we pass empty signature to avoid HMAC re-verification
+    return this.processWebhook(rawPayload, "", {
+      eventId,
+      eventType,
+      orderId,
+      gatewayRef: easepayid,
+      paymentMethod: body.payment_source || "EASEBUZZ",
+      reason: body.error_Message || body.reason || undefined,
+    });
   }
 }

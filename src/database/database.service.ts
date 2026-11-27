@@ -23,7 +23,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       this.db.close();
     }
     if (this.mysqlPool) {
-      await this.mysqlPool.end().catch(() => {});
+      await this.mysqlPool.end().catch(() => { });
     }
   }
 
@@ -45,7 +45,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  
+
   public async syncFromMySQL() {
     if (!this.mysqlPool) return;
     this.isSyncingFromMySQL = true;
@@ -112,29 +112,29 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     // Enable foreign keys
     this.db.exec("PRAGMA foreign_keys = ON;");
 
-    try { this.db.exec("ALTER TABLE businesses ADD COLUMN business_type TEXT DEFAULT 'Sole Proprietor';"); } catch {}
-    try { this.db.exec("ALTER TABLE businesses ADD COLUMN profile_views INTEGER DEFAULT 0;"); } catch {}
-    try { this.db.exec("ALTER TABLE businesses ADD COLUMN calls_received INTEGER DEFAULT 0;"); } catch {}
-    try { this.db.exec("ALTER TABLE users ADD COLUMN preferred_language TEXT DEFAULT 'English';"); } catch {}
-    try { this.db.exec("ALTER TABLE otp_challenges ADD COLUMN role TEXT DEFAULT 'CUSTOMER';"); } catch {}
-    try { this.db.exec("ALTER TABLE users ADD COLUMN identity_proof_type TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE users ADD COLUMN identity_proof_number TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE users ADD COLUMN identity_proof_file_url TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN user_id TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN business_id TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN category TEXT DEFAULT 'GENERAL';"); } catch {}
-    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN amount_paise INTEGER DEFAULT 0;"); } catch {}
-    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN balance_before REAL DEFAULT 0;"); } catch {}
-    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN balance_before_paise INTEGER DEFAULT 0;"); } catch {}
-    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN balance_after_paise INTEGER DEFAULT 0;"); } catch {}
-    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN reason TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN admin_id TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN admin_remarks TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN idempotency_key TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN correlation_id TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE notification_outbox ADD COLUMN sent_at TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE notification_outbox ADD COLUMN delivered_at TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE notification_outbox ADD COLUMN updated_at TEXT;"); } catch {}
+    try { this.db.exec("ALTER TABLE businesses ADD COLUMN business_type TEXT DEFAULT 'Sole Proprietor';"); } catch { }
+    try { this.db.exec("ALTER TABLE businesses ADD COLUMN profile_views INTEGER DEFAULT 0;"); } catch { }
+    try { this.db.exec("ALTER TABLE businesses ADD COLUMN calls_received INTEGER DEFAULT 0;"); } catch { }
+    try { this.db.exec("ALTER TABLE users ADD COLUMN preferred_language TEXT DEFAULT 'English';"); } catch { }
+    try { this.db.exec("ALTER TABLE otp_challenges ADD COLUMN role TEXT DEFAULT 'CUSTOMER';"); } catch { }
+    try { this.db.exec("ALTER TABLE users ADD COLUMN identity_proof_type TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE users ADD COLUMN identity_proof_number TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE users ADD COLUMN identity_proof_file_url TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN user_id TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN business_id TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN category TEXT DEFAULT 'GENERAL';"); } catch { }
+    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN amount_paise INTEGER DEFAULT 0;"); } catch { }
+    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN balance_before REAL DEFAULT 0;"); } catch { }
+    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN balance_before_paise INTEGER DEFAULT 0;"); } catch { }
+    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN balance_after_paise INTEGER DEFAULT 0;"); } catch { }
+    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN reason TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN admin_id TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN admin_remarks TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN idempotency_key TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE wallet_transactions ADD COLUMN correlation_id TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE notification_outbox ADD COLUMN sent_at TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE notification_outbox ADD COLUMN delivered_at TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE notification_outbox ADD COLUMN updated_at TEXT;"); } catch { }
 
     this.createTables();
     this.seedDefaults();
@@ -595,11 +595,11 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     `);
 
     // Schema migration safe guards for subscription_plans
-    try { this.db.exec("ALTER TABLE subscription_plans ADD COLUMN audience TEXT NOT NULL DEFAULT 'BUSINESS';"); } catch {}
-    try { this.db.exec("ALTER TABLE subscription_plans ADD COLUMN is_popular INTEGER NOT NULL DEFAULT 0;"); } catch {}
-    try { this.db.exec("ALTER TABLE subscription_plans ADD COLUMN annual_price REAL;"); } catch {}
-    try { this.db.exec("ALTER TABLE subscription_plans ADD COLUMN display_order INTEGER NOT NULL DEFAULT 0;"); } catch {}
-    try { this.db.exec("ALTER TABLE subscription_plans ADD COLUMN button_text TEXT;"); } catch {}
+    try { this.db.exec("ALTER TABLE subscription_plans ADD COLUMN audience TEXT NOT NULL DEFAULT 'BUSINESS';"); } catch { }
+    try { this.db.exec("ALTER TABLE subscription_plans ADD COLUMN is_popular INTEGER NOT NULL DEFAULT 0;"); } catch { }
+    try { this.db.exec("ALTER TABLE subscription_plans ADD COLUMN annual_price REAL;"); } catch { }
+    try { this.db.exec("ALTER TABLE subscription_plans ADD COLUMN display_order INTEGER NOT NULL DEFAULT 0;"); } catch { }
+    try { this.db.exec("ALTER TABLE subscription_plans ADD COLUMN button_text TEXT;"); } catch { }
 
     this.db.exec(`
 
@@ -1231,39 +1231,39 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
 `);
 
     // Safe dynamic column migrations for existing SQLite databases
-    try { this.db.exec("ALTER TABLE users ADD COLUMN password_hash TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE users ADD COLUMN preferred_language TEXT DEFAULT 'English';"); } catch {}
-    try { this.db.exec("ALTER TABLE users ADD COLUMN locality_id TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN subcategory TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN department TEXT DEFAULT 'Customer Support';"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN assigned_to TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN assigned_agent_name TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN source TEXT DEFAULT 'WEBSITE';"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN related_entity_type TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN related_entity_id TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN first_response_due_at TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN resolution_due_at TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN first_responded_at TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN resolved_at TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN closed_at TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN reopened_at TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN resolution_category TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN resolution_summary TEXT;"); } catch {}
-    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN sla_status TEXT DEFAULT 'WITHIN_SLA';"); } catch {}
+    try { this.db.exec("ALTER TABLE users ADD COLUMN password_hash TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE users ADD COLUMN preferred_language TEXT DEFAULT 'English';"); } catch { }
+    try { this.db.exec("ALTER TABLE users ADD COLUMN locality_id TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN subcategory TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN department TEXT DEFAULT 'Customer Support';"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN assigned_to TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN assigned_agent_name TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN source TEXT DEFAULT 'WEBSITE';"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN related_entity_type TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN related_entity_id TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN first_response_due_at TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN resolution_due_at TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN first_responded_at TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN resolved_at TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN closed_at TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN reopened_at TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN resolution_category TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN resolution_summary TEXT;"); } catch { }
+    try { this.db.exec("ALTER TABLE support_tickets ADD COLUMN sla_status TEXT DEFAULT 'WITHIN_SLA';"); } catch { }
 
   }
 
   private seedDefaults() {
     const now = new Date().toISOString();
 
-// 1. Roles - Always guarantee core system roles exist
+    // 1. Roles - Always guarantee core system roles exist
     const insertRole = this.db.prepare("INSERT OR IGNORE INTO roles (id, name, description) VALUES (?, ?, ?)");
     insertRole.run("role-cust", "CUSTOMER", "Consumer discovering local businesses and sending leads");
     insertRole.run("role-owner", "VENDOR_OWNER", "Business owner with full rights over business profiles and staff");
     insertRole.run("role-staff", "VENDOR_STAFF", "Business staff managing assigned leads");
     insertRole.run("role-superadmin", "SUPER_ADMIN", "Platform root administrative privileges");
 
-// Global Push Notification Settings Default Seed
+    // Global Push Notification Settings Default Seed
     try {
       this.db.exec(`
         INSERT OR IGNORE INTO push_global_settings (
@@ -1275,8 +1275,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           'DEFAULT', 1, 1, '22:00', '07:00', 2, 24, 4, 'hello://home', 0, 'SIMULATION', datetime('now')
         );
       `);
-    } catch {}
-        // Enterprise Global Email Management Default Seeds
+    } catch { }
+    // Enterprise Global Email Management Default Seeds
     try {
       const nowIso = new Date().toISOString();
       this.db.exec(`
@@ -1360,7 +1360,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         ('cat_4', 'Restaurants', 'restaurants', 'Dining, food delivery, cafes and sweet shops', '#E11D48', 1, datetime('now'), datetime('now')),
         ('cat_5', 'General', 'general', 'General promotional announcements and offers', '#64748B', 1, datetime('now'), datetime('now'));
       `);
-    } catch {}
+    } catch { }
 
     // 1. Roles
     const rolesCount = this.db.prepare("SELECT COUNT(*) as count FROM roles").get() as { count: number };
@@ -2921,7 +2921,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         ('tmpl_wlt_cr', 'WALLET_CREDITED', 'Wallet Credited Successfully', 'Wallet Credited: ₹{{amount}}', '₹{{amount}} has been credited to your HELLO-Hi {{wallet_type}} wallet. Transaction reference: {{transaction_reference}}. Available balance: ₹{{available_balance}}.', 'wallet', 'ACTIVE', datetime('now'), datetime('now')),
         ('tmpl_wlt_db', 'WALLET_DEBITED', 'Wallet Debited', 'Wallet Debited: ₹{{amount}}', '₹{{amount}} has been debited from your HELLO-Hi {{wallet_type}} wallet. Transaction reference: {{transaction_reference}}. Available balance: ₹{{available_balance}}.', 'wallet', 'ACTIVE', datetime('now'), datetime('now'));
       `);
-    } catch {}
+    } catch { }
 
     // 8. Notifications
     const notifCount = this.db.prepare("SELECT COUNT(*) as count FROM notifications").get() as { count: number };
@@ -2931,9 +2931,9 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
-      
-    try {
-      this.db.exec(`
+
+      try {
+        this.db.exec(`
         INSERT OR IGNORE INTO push_templates (id, event_type, name, title_template, body_template, destination_url, status, created_at, updated_at) VALUES
         ('tmpl_1', 'REFERRAL_REWARD_GRANTED', 'Referral Reward Credited', 'Congratulations! You earned ₹{{reward_amount}}', 'Your referral {{referee_name}} joined Hello! Bonus credited to your wallet.', 'wallet', 'ACTIVE', datetime('now'), datetime('now')),
         ('tmpl_2', 'BUSINESS_LISTING_APPROVED', 'Business Listing Approved', 'Your business {{business_name}} is now live!', 'Customers in {{city}} can now find your services and place enquiries directly.', 'business/profile', 'ACTIVE', datetime('now'), datetime('now')),
@@ -2950,11 +2950,11 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       ('npl_5', 'PUSH-TXN-98214', 'ACCOUNT_STATUS_CHANGED', 'CUSTOMER', 'user-cust-105', '+919848044444', 'Security status update for your account', 'Your account settings were updated on today from Chrome Mobile.', 'profile/security', 'DELIVERED', datetime('now', '-2 days'), datetime('now', '-2 days'));
     
       `);
-    } catch {}
-  
+      } catch { }
 
 
-      
+
+
 
 
       const sampleNotifs = [
@@ -2972,7 +2972,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         insertNotif.run(n.id, n.title, n.message, n.type, "Super Admin", n.isRead, n.entity, n.refId, n.date, n.isRead ? n.date : null);
       }
     }
-  
+
 
     // 9. Wallet Transactions
     const txCount = this.queryOne<{ c: number }>("SELECT COUNT(*) as c FROM wallet_transactions");
@@ -3337,6 +3337,9 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   }
 
   public transaction<T>(fn: () => T): T {
+    if (this.db?.inTransaction) {
+      return fn();
+    }
     this.db.inTransaction = true;
     this.execute("BEGIN IMMEDIATE TRANSACTION;");
     try {
@@ -3348,7 +3351,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     } catch (err) {
       try {
         this.execute("ROLLBACK;");
-      } catch {}
+      } catch { }
       this.db.inTransaction = false;
       throw err;
     }
